@@ -1,3 +1,5 @@
+const { z } = require("zod");
+const bcrypt = require('bcrypt');
 const express = require('express');
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
@@ -7,28 +9,54 @@ const { UserModel , TodoModel } = require("./db");
 const app = express();
 app.use(express.json());
 
-mongoose.connect("mongodb+srv://23f3000763_db_user:MBZpB7G1exzQrVIW@cluster0.0tpp3c9.mongodb.net/Todo-db-1");
+mongoose.connect("mongodb+srv://23f3000763_db_user:MBZpB7G1exzQrVIW@cluster0.0tpp3c9.mongodb.net/Todo_hashing-Zod");
+
 
 
 // mongoose.connect("mongodb://23f3000763_db_user:MBZpB7G1exzQrVIW@cluster0-shard-00-00....");
 app.post("/signup", async  function(req, res) {
-
     
+    const requireBody = z.object ({
+
+        email: z.string ().min(3).max(100).email(),
+        name: z.string().min(3).max(100),
+        password: z.string().min(3).max(30)
+
+    });
+    /* const parsedData = requireBody.parse(req.body);*/
+    const parsedDataWithSuccess = requireBody.safeParse(req.body);
+
+
+        if (!parsedDataWithSuccess.success) {
+
+            res.json({
+                message: "format error",
+                error: parsedDataWithSuccess.error
+            })
+            return
+        
+        }
+
     const email = req.body.email;
     const password = req.body.password;
     const name = req.body.name;
 
-await UserModel.create({
-        email: email,
-        password: password,
-        name: name
-    })
+
+    const hashedPassword =  await bcrypt.hash(password , 5);  // promisified hashing , here 5 indicated the number of time it should do the salting 
+    console.log(hashedPassword);
+
+    await UserModel.create({
+            email: email,
+            password: hashedPassword,
+                name: name
+            });
+
 
         res.json({
-            message: "You're logged in"
-    } )
-});
+            message: "You're signed in"
+        });
 
+});
 
 app.post("/signin", async function(req, res) {
 
@@ -37,14 +65,22 @@ app.post("/signin", async function(req, res) {
 
     const user = await UserModel.findOne({
         email : email,
-        password : password
 
-    })
+
+    });
+
+    if (!user) {
+        res.status(403).json ({
+            message: "User does not exist in our DataBase"
+        })
+        return
+    }
     
-    console.log(user);
+
+    const passwordMatch = await bcrypt.compare(password, user.password);
 
 
-    if (user) {
+    if (passwordMatch) {
         console.log({
             id: user._id.toString()
         })
@@ -52,7 +88,7 @@ app.post("/signin", async function(req, res) {
             id: user._id.toString() 
         }, JWT_SECRET);
         res.json({
-            token: token
+            token: token 
         })
     } else {
         res.status(403).json({
@@ -93,23 +129,20 @@ app.get("/todos",auth, async function(req, res) {
     })
 
 });
+ 
 
+function auth(req, res, next) {
+    try {
+        const token = req.headers.token;
 
-function auth(req, res , next ) {
-
-    const token = req.headers.token;
-
-    const decodedInformation = jwt.verify(token , JWT_SECRET);
-    
-    if(decodedInformation) {
+        const decodedInformation = jwt.verify(token, JWT_SECRET);
 
         req.userId = decodedInformation.id;
         next();
-           
-    } else {
+    } catch (err) {
         res.status(403).json({
             message: "Invalid Credentials"
-        })
+        });
     }
 }
 app.listen(3000);

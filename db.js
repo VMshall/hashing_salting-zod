@@ -6,14 +6,14 @@ const ObjectId = mongoose.ObjectId;
 
 const User = new Schema ({
     name: String,
-    email: String,
+    email: {type: String , unique: true},
     password: String
 })
 
 
 const Todo = new Schema ({
     title: String,
-    done: String,
+    done: Boolean,
     userId: ObjectId
 })
 
